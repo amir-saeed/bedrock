@@ -1,0 +1,6 @@
+**
+!serve.py
+!model_utils.py
+!gunicorn.conf.py
+!entrypoint.sh
+!Dockerfile

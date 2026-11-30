@@ -1,0 +1,122 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Three-tier cloud customer support inference
+
+Parameters:
+  SimpleModelId:
+    Type: String
+    Default: amazon.nova-micro-v1:0
+    AllowedPattern: '[a-zA-Z0-9.:-]+'
+  ProvisionedModelArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '(^$|^arn:[^:]+:bedrock:[^:]+:[0-9]{12}:provisioned-model/[a-zA-Z0-9-]+$)'
+  SageMakerEndpoint:
+    Type: String
+    Default: ''
+    AllowedPattern: '(^$|^[a-zA-Z0-9](-*[a-zA-Z0-9])*$)'
+    MaxLength: 63
+
+Conditions:
+  HasProvisioned: !Not [!Equals [!Ref ProvisionedModelArn, '']]
+  HasSageMaker: !Not [!Equals [!Ref SageMakerEndpoint, '']]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    CodeUri: src/
+    Timeout: 30
+    MemorySize: 256
+
+Resources:
+  OnDemandApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: dev
+      EndpointConfiguration: REGIONAL
+      Auth:
+        DefaultAuthorizer: AWS_IAM
+  CascadeApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: prod
+      EndpointConfiguration: REGIONAL
+      Auth:
+        DefaultAuthorizer: AWS_IAM
+  OnDemandFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: on_demand.lambda_handler
+      Environment:
+        Variables:
+          MODEL_ID: !Ref SimpleModelId
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${SimpleModelId}'
+      Events:
+        Query:
+          Type: Api
+          Properties:
+            RestApiId: !Ref OnDemandApi
+            Path: /query
+            Method: post
+  ProvisionedFunction:
+    Type: AWS::Serverless::Function
+    Condition: HasProvisioned
+    Properties:
+      Handler: provisioned.lambda_handler
+      Environment:
+        Variables:
+          PROVISIONED_MODEL_ARN: !Ref ProvisionedModelArn
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource: !Ref ProvisionedModelArn
+  ModelRouterFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: model_router.lambda_handler
+      Environment:
+        Variables:
+          MODEL_ID: !Ref SimpleModelId
+          PROVISIONED_MODEL_ARN: !Ref ProvisionedModelArn
+          SAGEMAKER_ENDPOINT: !Ref SageMakerEndpoint
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${SimpleModelId}'
+            - !If
+              - HasProvisioned
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Ref ProvisionedModelArn
+              - !Ref AWS::NoValue
+            - !If
+              - HasSageMaker
+              - Effect: Allow
+                Action: sagemaker:InvokeEndpoint
+                Resource: !Sub 'arn:${AWS::Partition}:sagemaker:${AWS::Region}:${AWS::AccountId}:endpoint/${SageMakerEndpoint}'
+              - !Ref AWS::NoValue
+      Events:
+        Query:
+          Type: Api
+          Properties:
+            RestApiId: !Ref CascadeApi
+            Path: /query
+            Method: post
+
+Outputs:
+  OnDemandQueryUrl:
+    Value: !Sub 'https://${OnDemandApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/dev/query'
+  CascadeQueryUrl:
+    Value: !Sub 'https://${CascadeApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod/query'
+  ProvisionedFunctionName:
+    Condition: HasProvisioned
+    Value: !Ref ProvisionedFunction

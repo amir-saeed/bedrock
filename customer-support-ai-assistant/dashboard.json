@@ -1,0 +1,161 @@
+{
+  "widgets": [
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 0,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "region": "__REGION__",
+        "title": "Provisioned invocations",
+        "period": 300,
+        "metrics": [
+          [
+            "AWS/Bedrock",
+            "Invocations",
+            "ModelId",
+            "__MODEL_ID__",
+            {
+              "stat": "Sum"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12,
+      "y": 0,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "region": "__REGION__",
+        "title": "Provisioned invocation latency",
+        "period": 300,
+        "metrics": [
+          [
+            "AWS/Bedrock",
+            "InvocationLatency",
+            "ModelId",
+            "__MODEL_ID__",
+            {
+              "stat": "p95"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 6,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "region": "__REGION__",
+        "title": "Invocation errors and throttles",
+        "period": 300,
+        "metrics": [
+          [
+            "AWS/Bedrock",
+            "Invocations",
+            "ModelId",
+            "__MODEL_ID__",
+            {
+              "stat": "Sum",
+              "id": "calls",
+              "visible": false
+            }
+          ],
+          [
+            "AWS/Bedrock",
+            "InvocationClientErrors",
+            "ModelId",
+            "__MODEL_ID__",
+            {
+              "stat": "Sum",
+              "id": "client",
+              "visible": false
+            }
+          ],
+          [
+            "AWS/Bedrock",
+            "InvocationServerErrors",
+            "ModelId",
+            "__MODEL_ID__",
+            {
+              "stat": "Sum",
+              "id": "server",
+              "visible": false
+            }
+          ],
+          [
+            {
+              "expression": "IF(calls>0,100*(FILL(client,0)+FILL(server,0))/calls)",
+              "label": "Error rate (%)"
+            }
+          ],
+          [
+            "AWS/Bedrock",
+            "InvocationThrottles",
+            "ModelId",
+            "__MODEL_ID__",
+            {
+              "stat": "Sum",
+              "yAxis": "right"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12,
+      "y": 6,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "region": "__REGION__",
+        "title": "Average provisioned token capacity utilization",
+        "period": 300,
+        "metrics": [
+          [
+            "AWS/Bedrock",
+            "InputTokenCount",
+            "ModelId",
+            "__MODEL_ID__",
+            {
+              "stat": "Sum",
+              "id": "tokensin",
+              "visible": false
+            }
+          ],
+          [
+            "AWS/Bedrock",
+            "OutputTokenCount",
+            "ModelId",
+            "__MODEL_ID__",
+            {
+              "stat": "Sum",
+              "id": "tokensout",
+              "visible": false
+            }
+          ],
+          [
+            {
+              "expression": "100*tokensin/(5*__INPUT_TPM__)",
+              "label": "Input utilization (%)"
+            }
+          ],
+          [
+            {
+              "expression": "100*tokensout/(5*__OUTPUT_TPM__)",
+              "label": "Output utilization (%)"
+            }
+          ]
+        ]
+      }
+    }
+  ]
+}
