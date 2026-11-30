@@ -1,0 +1,10 @@
+{
+  "agentName": "CustomerSupportAgent",
+  "foundationModel": "amazon.nova-lite-v1:0",
+  "instruction": "You are a customer support agent for an internet service provider. Ask clarifying questions and provide safe, step-by-step troubleshooting. Never request account secrets or claim to perform account changes.",
+  "memoryConfiguration": {
+    "enabledMemoryTypes": ["SESSION_SUMMARY"],
+    "storageDays": 30,
+    "sessionSummaryConfiguration": {"maxRecentSessions": 5}
+  }
+}

@@ -1,0 +1,980 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::Serverless-2016-10-31",
+  "Description": "Multi-agent customer support workflows",
+  "Globals": {
+    "Function": {
+      "Runtime": "python3.12",
+      "CodeUri": "src/",
+      "Timeout": 35
+    }
+  },
+  "Parameters": {
+    "ClassificationModel": {
+      "Type": "String",
+      "Default": "amazon.nova-micro-v1:0"
+    },
+    "GenerationModel": {
+      "Type": "String",
+      "Default": "amazon.nova-pro-v1:0"
+    },
+    "QaModel": {
+      "Type": "String",
+      "Default": "amazon.nova-lite-v1:0"
+    },
+    "AgentModel": {
+      "Type": "String",
+      "Default": "amazon.nova-lite-v1:0"
+    },
+    "OutageStatusUrl": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "(|https://.+)"
+    },
+    "EnableClassicAgent": {
+      "Type": "String",
+      "Default": "false",
+      "AllowedValues": [
+        "true",
+        "false"
+      ]
+    }
+  },
+  "Resources": {
+    "CircuitBreakerTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "serviceName",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "serviceName",
+            "KeyType": "HASH"
+          }
+        ]
+      }
+    },
+    "ReviewTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "taskId",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "taskId",
+            "KeyType": "HASH"
+          }
+        ],
+        "TimeToLiveSpecification": {
+          "AttributeName": "purgeAt",
+          "Enabled": true
+        }
+      }
+    },
+    "BedrockAgentRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "bedrock.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:agent/*"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "InvokeAgentModel",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "bedrock:InvokeModel",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${AgentModel}"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "Condition": "UseClassicAgent"
+    },
+    "CustomerSupportAgent": {
+      "Type": "AWS::Bedrock::Agent",
+      "Properties": {
+        "AgentName": "CustomerSupportAgent",
+        "AutoPrepare": true,
+        "AgentResourceRoleArn": {
+          "Fn::GetAtt": [
+            "BedrockAgentRole",
+            "Arn"
+          ]
+        },
+        "FoundationModel": {
+          "Ref": "AgentModel"
+        },
+        "Instruction": "You are a customer support agent for an internet service provider. Ask clarifying questions and provide safe, step-by-step troubleshooting. Never request account secrets or claim to perform account changes.",
+        "MemoryConfiguration": {
+          "EnabledMemoryTypes": [
+            "SESSION_SUMMARY"
+          ],
+          "StorageDays": 30,
+          "SessionSummaryConfiguration": {
+            "MaxRecentSessions": 5
+          }
+        }
+      },
+      "Condition": "UseClassicAgent"
+    },
+    "SupportAgentAlias": {
+      "Type": "AWS::Bedrock::AgentAlias",
+      "Properties": {
+        "AgentAliasName": "support-live",
+        "AgentId": {
+          "Fn::GetAtt": [
+            "CustomerSupportAgent",
+            "AgentId"
+          ]
+        }
+      },
+      "Condition": "UseClassicAgent"
+    },
+    "ParseUserRequestFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "support.parse_request"
+      }
+    },
+    "DetermineActionFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "support.determine_action",
+        "Policies": [
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "bedrock:InvokeModel",
+                "Resource": [
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ClassificationModel}"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${GenerationModel}"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${QaModel}"
+                  }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:GetItem",
+                  "dynamodb:PutItem"
+                ],
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "CircuitBreakerTable",
+                    "Arn"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "Environment": {
+          "Variables": {
+            "CIRCUIT_BREAKER_TABLE": {
+              "Ref": "CircuitBreakerTable"
+            },
+            "CLASSIFICATION_MODEL": {
+              "Ref": "ClassificationModel"
+            },
+            "GENERATION_MODEL": {
+              "Ref": "GenerationModel"
+            },
+            "QA_MODEL": {
+              "Ref": "QaModel"
+            }
+          }
+        }
+      }
+    },
+    "TroubleshootingFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "support.troubleshooting",
+        "Policies": [
+          {
+            "Fn::If": [
+              "UseClassicAgent",
+              {
+                "Version": "2012-10-17",
+                "Statement": [
+                  {
+                    "Effect": "Allow",
+                    "Action": "bedrock:InvokeAgent",
+                    "Resource": {
+                      "Fn::GetAtt": [
+                        "SupportAgentAlias",
+                        "AgentAliasArn"
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "Ref": "AWS::NoValue"
+              }
+            ]
+          }
+        ],
+        "Environment": {
+          "Variables": {
+            "AGENT_ID": {
+              "Fn::If": [
+                "UseClassicAgent",
+                {
+                  "Fn::GetAtt": [
+                    "CustomerSupportAgent",
+                    "AgentId"
+                  ]
+                },
+                ""
+              ]
+            },
+            "AGENT_ALIAS_ID": {
+              "Fn::If": [
+                "UseClassicAgent",
+                {
+                  "Fn::GetAtt": [
+                    "SupportAgentAlias",
+                    "AgentAliasId"
+                  ]
+                },
+                ""
+              ]
+            },
+            "OUTAGE_STATUS_URL": {
+              "Ref": "OutageStatusUrl"
+            }
+          }
+        }
+      }
+    },
+    "BillingFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "support.billing"
+      }
+    },
+    "EscalateFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "support.escalate"
+      }
+    },
+    "ReasoningFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "support.reason",
+        "Policies": [
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "bedrock:InvokeModel",
+                "Resource": [
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ClassificationModel}"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${GenerationModel}"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${QaModel}"
+                  }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:GetItem",
+                  "dynamodb:PutItem"
+                ],
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "CircuitBreakerTable",
+                    "Arn"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "Environment": {
+          "Variables": {
+            "CIRCUIT_BREAKER_TABLE": {
+              "Ref": "CircuitBreakerTable"
+            },
+            "CLASSIFICATION_MODEL": {
+              "Ref": "ClassificationModel"
+            },
+            "GENERATION_MODEL": {
+              "Ref": "GenerationModel"
+            },
+            "QA_MODEL": {
+              "Ref": "QaModel"
+            }
+          }
+        }
+      }
+    },
+    "GenerateResponseFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "support.generate_response",
+        "Policies": [
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "bedrock:InvokeModel",
+                "Resource": [
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ClassificationModel}"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${GenerationModel}"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${QaModel}"
+                  }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:GetItem",
+                  "dynamodb:PutItem"
+                ],
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "CircuitBreakerTable",
+                    "Arn"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "Environment": {
+          "Variables": {
+            "CIRCUIT_BREAKER_TABLE": {
+              "Ref": "CircuitBreakerTable"
+            },
+            "CLASSIFICATION_MODEL": {
+              "Ref": "ClassificationModel"
+            },
+            "GENERATION_MODEL": {
+              "Ref": "GenerationModel"
+            },
+            "QA_MODEL": {
+              "Ref": "QaModel"
+            }
+          }
+        }
+      }
+    },
+    "UseInitialResponseFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "support.use_initial_response"
+      }
+    },
+    "EvaluateConfidenceFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "support.evaluate_confidence",
+        "Policies": [
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "bedrock:InvokeModel",
+                "Resource": [
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ClassificationModel}"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${GenerationModel}"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${QaModel}"
+                  }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:GetItem",
+                  "dynamodb:PutItem"
+                ],
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "CircuitBreakerTable",
+                    "Arn"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "Environment": {
+          "Variables": {
+            "CIRCUIT_BREAKER_TABLE": {
+              "Ref": "CircuitBreakerTable"
+            },
+            "CLASSIFICATION_MODEL": {
+              "Ref": "ClassificationModel"
+            },
+            "GENERATION_MODEL": {
+              "Ref": "GenerationModel"
+            },
+            "QA_MODEL": {
+              "Ref": "QaModel"
+            }
+          }
+        }
+      }
+    },
+    "CreateHumanTaskFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "support.create_human_task",
+        "Policies": [
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "dynamodb:PutItem",
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "ReviewTable",
+                    "Arn"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "Environment": {
+          "Variables": {
+            "REVIEW_TABLE": {
+              "Ref": "ReviewTable"
+            }
+          }
+        }
+      }
+    },
+    "CheckHumanReviewStatusFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "support.check_human_review",
+        "Policies": [
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "dynamodb:GetItem",
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "ReviewTable",
+                    "Arn"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "Environment": {
+          "Variables": {
+            "REVIEW_TABLE": {
+              "Ref": "ReviewTable"
+            }
+          }
+        }
+      }
+    },
+    "ProcessHumanFeedbackFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "support.process_human_feedback"
+      }
+    },
+    "DeliverResponseFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "support.deliver_response"
+      }
+    },
+    "SafeguardedFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "services.safeguarded",
+        "Policies": [
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "bedrock:InvokeModel",
+                "Resource": [
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ClassificationModel}"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${GenerationModel}"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${QaModel}"
+                  }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:GetItem",
+                  "dynamodb:PutItem"
+                ],
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "CircuitBreakerTable",
+                    "Arn"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "Environment": {
+          "Variables": {
+            "CIRCUIT_BREAKER_TABLE": {
+              "Ref": "CircuitBreakerTable"
+            },
+            "CLASSIFICATION_MODEL": {
+              "Ref": "ClassificationModel"
+            },
+            "GENERATION_MODEL": {
+              "Ref": "GenerationModel"
+            },
+            "QA_MODEL": {
+              "Ref": "QaModel"
+            }
+          }
+        }
+      }
+    },
+    "CircuitBreakerFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "services.circuit_breaker",
+        "Policies": [
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "bedrock:InvokeModel",
+                "Resource": [
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ClassificationModel}"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${GenerationModel}"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${QaModel}"
+                  }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:GetItem",
+                  "dynamodb:PutItem"
+                ],
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "CircuitBreakerTable",
+                    "Arn"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "Environment": {
+          "Variables": {
+            "CIRCUIT_BREAKER_TABLE": {
+              "Ref": "CircuitBreakerTable"
+            },
+            "CLASSIFICATION_MODEL": {
+              "Ref": "ClassificationModel"
+            },
+            "GENERATION_MODEL": {
+              "Ref": "GenerationModel"
+            },
+            "QA_MODEL": {
+              "Ref": "QaModel"
+            }
+          }
+        }
+      }
+    },
+    "ModelCoordinationFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "Handler": "services.model_coordination",
+        "Policies": [
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "bedrock:InvokeModel",
+                "Resource": [
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ClassificationModel}"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${GenerationModel}"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${QaModel}"
+                  }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:GetItem",
+                  "dynamodb:PutItem"
+                ],
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "CircuitBreakerTable",
+                    "Arn"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "Environment": {
+          "Variables": {
+            "CIRCUIT_BREAKER_TABLE": {
+              "Ref": "CircuitBreakerTable"
+            },
+            "CLASSIFICATION_MODEL": {
+              "Ref": "ClassificationModel"
+            },
+            "GENERATION_MODEL": {
+              "Ref": "GenerationModel"
+            },
+            "QA_MODEL": {
+              "Ref": "QaModel"
+            }
+          }
+        }
+      }
+    },
+    "ReactWorkflow": {
+      "Type": "AWS::Serverless::StateMachine",
+      "Properties": {
+        "DefinitionUri": "workflows/react.asl.json",
+        "Type": "STANDARD",
+        "DefinitionSubstitutions": {
+          "Partition": {
+            "Ref": "AWS::Partition"
+          },
+          "BillingFunctionArn": {
+            "Fn::GetAtt": [
+              "BillingFunction",
+              "Arn"
+            ]
+          },
+          "DetermineActionFunctionArn": {
+            "Fn::GetAtt": [
+              "DetermineActionFunction",
+              "Arn"
+            ]
+          },
+          "EscalateFunctionArn": {
+            "Fn::GetAtt": [
+              "EscalateFunction",
+              "Arn"
+            ]
+          },
+          "GenerateResponseFunctionArn": {
+            "Fn::GetAtt": [
+              "GenerateResponseFunction",
+              "Arn"
+            ]
+          },
+          "ParseUserRequestFunctionArn": {
+            "Fn::GetAtt": [
+              "ParseUserRequestFunction",
+              "Arn"
+            ]
+          },
+          "ReasoningFunctionArn": {
+            "Fn::GetAtt": [
+              "ReasoningFunction",
+              "Arn"
+            ]
+          },
+          "TroubleshootingFunctionArn": {
+            "Fn::GetAtt": [
+              "TroubleshootingFunction",
+              "Arn"
+            ]
+          }
+        },
+        "Policies": [
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "lambda:InvokeFunction",
+                "Resource": [
+                  {
+                    "Fn::GetAtt": [
+                      "BillingFunction",
+                      "Arn"
+                    ]
+                  },
+                  {
+                    "Fn::GetAtt": [
+                      "DetermineActionFunction",
+                      "Arn"
+                    ]
+                  },
+                  {
+                    "Fn::GetAtt": [
+                      "EscalateFunction",
+                      "Arn"
+                    ]
+                  },
+                  {
+                    "Fn::GetAtt": [
+                      "GenerateResponseFunction",
+                      "Arn"
+                    ]
+                  },
+                  {
+                    "Fn::GetAtt": [
+                      "ParseUserRequestFunction",
+                      "Arn"
+                    ]
+                  },
+                  {
+                    "Fn::GetAtt": [
+                      "ReasoningFunction",
+                      "Arn"
+                    ]
+                  },
+                  {
+                    "Fn::GetAtt": [
+                      "TroubleshootingFunction",
+                      "Arn"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "HumanReviewWorkflow": {
+      "Type": "AWS::Serverless::StateMachine",
+      "Properties": {
+        "DefinitionUri": "workflows/human-review.asl.json",
+        "Type": "STANDARD",
+        "DefinitionSubstitutions": {
+          "Partition": {
+            "Ref": "AWS::Partition"
+          },
+          "CheckHumanReviewStatusFunctionArn": {
+            "Fn::GetAtt": [
+              "CheckHumanReviewStatusFunction",
+              "Arn"
+            ]
+          },
+          "CreateHumanTaskFunctionArn": {
+            "Fn::GetAtt": [
+              "CreateHumanTaskFunction",
+              "Arn"
+            ]
+          },
+          "DeliverResponseFunctionArn": {
+            "Fn::GetAtt": [
+              "DeliverResponseFunction",
+              "Arn"
+            ]
+          },
+          "EvaluateConfidenceFunctionArn": {
+            "Fn::GetAtt": [
+              "EvaluateConfidenceFunction",
+              "Arn"
+            ]
+          },
+          "ProcessHumanFeedbackFunctionArn": {
+            "Fn::GetAtt": [
+              "ProcessHumanFeedbackFunction",
+              "Arn"
+            ]
+          },
+          "UseInitialResponseFunctionArn": {
+            "Fn::GetAtt": [
+              "UseInitialResponseFunction",
+              "Arn"
+            ]
+          }
+        },
+        "Policies": [
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "lambda:InvokeFunction",
+                "Resource": [
+                  {
+                    "Fn::GetAtt": [
+                      "CheckHumanReviewStatusFunction",
+                      "Arn"
+                    ]
+                  },
+                  {
+                    "Fn::GetAtt": [
+                      "CreateHumanTaskFunction",
+                      "Arn"
+                    ]
+                  },
+                  {
+                    "Fn::GetAtt": [
+                      "DeliverResponseFunction",
+                      "Arn"
+                    ]
+                  },
+                  {
+                    "Fn::GetAtt": [
+                      "EvaluateConfidenceFunction",
+                      "Arn"
+                    ]
+                  },
+                  {
+                    "Fn::GetAtt": [
+                      "ProcessHumanFeedbackFunction",
+                      "Arn"
+                    ]
+                  },
+                  {
+                    "Fn::GetAtt": [
+                      "UseInitialResponseFunction",
+                      "Arn"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "ReviewTableName": {
+      "Value": {
+        "Ref": "ReviewTable"
+      }
+    },
+    "AgentId": {
+      "Value": {
+        "Fn::GetAtt": [
+          "CustomerSupportAgent",
+          "AgentId"
+        ]
+      },
+      "Condition": "UseClassicAgent"
+    },
+    "AgentAliasId": {
+      "Value": {
+        "Fn::GetAtt": [
+          "SupportAgentAlias",
+          "AgentAliasId"
+        ]
+      },
+      "Condition": "UseClassicAgent"
+    },
+    "ReactWorkflowArn": {
+      "Value": {
+        "Ref": "ReactWorkflow"
+      }
+    },
+    "HumanReviewWorkflowArn": {
+      "Value": {
+        "Ref": "HumanReviewWorkflow"
+      }
+    }
+  },
+  "Conditions": {
+    "UseClassicAgent": {
+      "Fn::Equals": [
+        {
+          "Ref": "EnableClassicAgent"
+        },
+        "true"
+      ]
+    }
+  }
+}

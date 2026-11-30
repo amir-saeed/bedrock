@@ -1,0 +1,109 @@
+{
+  "Comment": "ReAct Pattern Implementation for Customer Support",
+  "TimeoutSeconds": 180,
+  "StartAt": "ParseUserRequest",
+  "States": {
+    "ParseUserRequest": {
+      "Type": "Task",
+      "Resource": "arn:${Partition}:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${ParseUserRequestFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Next": "DetermineAction"
+    },
+    "DetermineAction": {
+      "Type": "Task",
+      "Resource": "arn:${Partition}:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${DetermineActionFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Next": "ActionChoice"
+    },
+    "ActionChoice": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.actionType",
+          "StringEquals": "troubleshoot",
+          "Next": "TroubleshootingAction"
+        },
+        {
+          "Variable": "$.actionType",
+          "StringEquals": "billing",
+          "Next": "BillingAction"
+        },
+        {
+          "Variable": "$.actionType",
+          "StringEquals": "escalate",
+          "Next": "EscalateAction"
+        }
+      ],
+      "Default": "GenerateResponse"
+    },
+    "TroubleshootingAction": {
+      "Type": "Task",
+      "Resource": "arn:${Partition}:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${TroubleshootingFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Next": "ReasonAboutResults"
+    },
+    "BillingAction": {
+      "Type": "Task",
+      "Resource": "arn:${Partition}:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${BillingFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Next": "ReasonAboutResults"
+    },
+    "EscalateAction": {
+      "Type": "Task",
+      "Resource": "arn:${Partition}:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${EscalateFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Next": "ReasonAboutResults"
+    },
+    "ReasonAboutResults": {
+      "Type": "Task",
+      "Resource": "arn:${Partition}:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${ReasoningFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Next": "NeedMoreActions"
+    },
+    "NeedMoreActions": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.needMoreActions",
+          "BooleanEquals": true,
+          "Next": "DetermineAction"
+        }
+      ],
+      "Default": "GenerateResponse"
+    },
+    "GenerateResponse": {
+      "Type": "Task",
+      "Resource": "arn:${Partition}:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${GenerateResponseFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "End": true
+    }
+  }
+}

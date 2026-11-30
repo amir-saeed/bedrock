@@ -1,0 +1,12 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": "bedrock:InvokeModel",
+    "Resource": [
+      "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ClassificationModel}",
+      "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${GenerationModel}",
+      "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${QaModel}"
+    ]
+  }]
+}

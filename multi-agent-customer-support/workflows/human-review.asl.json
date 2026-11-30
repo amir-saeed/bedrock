@@ -1,0 +1,104 @@
+{
+  "Comment": "Human-in-the-Loop AI Workflow",
+  "StartAt": "GenerateInitialResponse",
+  "TimeoutSeconds": 87000,
+  "States": {
+    "GenerateInitialResponse": {
+      "Type": "Task",
+      "Resource": "arn:${Partition}:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${UseInitialResponseFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Next": "EvaluateConfidence"
+    },
+    "EvaluateConfidence": {
+      "Type": "Task",
+      "Resource": "arn:${Partition}:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${EvaluateConfidenceFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Next": "ConfidenceCheck"
+    },
+    "ConfidenceCheck": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.sensitivity",
+          "StringEquals": "HIGH",
+          "Next": "RequestHumanReview"
+        },
+        {
+          "Variable": "$.confidence",
+          "NumericGreaterThan": 0.9,
+          "Next": "DeliverResponse"
+        }
+      ],
+      "Default": "RequestHumanReview"
+    },
+    "RequestHumanReview": {
+      "Type": "Task",
+      "Resource": "arn:${Partition}:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${CreateHumanTaskFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Next": "WaitForHumanReview"
+    },
+    "WaitForHumanReview": {
+      "Type": "Wait",
+      "SecondsPath": "$.waitTime",
+      "Next": "CheckHumanReviewStatus"
+    },
+    "CheckHumanReviewStatus": {
+      "Type": "Task",
+      "Resource": "arn:${Partition}:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${CheckHumanReviewStatusFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Next": "IsReviewComplete"
+    },
+    "IsReviewComplete": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.reviewStatus",
+          "StringEquals": "COMPLETED",
+          "Next": "ProcessHumanFeedback"
+        },
+        {
+          "Variable": "$.reviewStatus",
+          "StringEquals": "EXPIRED",
+          "Next": "ProcessHumanFeedback"
+        }
+      ],
+      "Default": "WaitForHumanReview"
+    },
+    "ProcessHumanFeedback": {
+      "Type": "Task",
+      "Resource": "arn:${Partition}:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${ProcessHumanFeedbackFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Next": "DeliverResponse"
+    },
+    "DeliverResponse": {
+      "Type": "Task",
+      "Resource": "arn:${Partition}:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${DeliverResponseFunctionArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "End": true
+    }
+  }
+}
