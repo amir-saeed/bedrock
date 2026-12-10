@@ -1,7 +1,9 @@
 const request = require("supertest");
-const { createApp } = require("../../dist/app");
+const { makeFixture } = require("../fixtures/app.cjs");
+const fixture = makeFixture();
+afterAll(() => fixture.db.close());
 
-const service = request(createApp());
+const service = request(fixture.app);
 
 test("the start page explains preparation and links to the next step without JavaScript", async () => {
   const { text } = await service

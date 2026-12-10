@@ -1,0 +1,9 @@
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% set rows = [] %}
+{% for field, label in {caseReference: "Case reference", referralType: "Referral type", priority: "Priority", description: "Description"} %}
+  {% set actions = { items: [{
+    href: "/referrals/new#" + field, text: "Change", visuallyHiddenText: label | lower
+  }] } if canChange %}
+  {% set added = rows.push({ key: { text: label }, value: { text: record[field] }, actions: actions }) %}
+{% endfor %}
+{{ govukSummaryList({ rows: rows }) }}

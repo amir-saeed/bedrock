@@ -4,7 +4,17 @@ import express, { type ErrorRequestHandler } from "express";
 import helmet from "helmet";
 import nunjucks from "nunjucks";
 
-export function createApp() {
+import type { DatabaseSync } from "node:sqlite";
+import { installAuth } from "./auth";
+import { referralRouter } from "./routes/referrals";
+
+interface AppOptions {
+  db: DatabaseSync;
+  sessionSecret: string;
+  secureCookies?: boolean;
+}
+
+export function createApp(options: AppOptions) {
   const app = express();
   const frontend = path.dirname(require.resolve("govuk-frontend/package.json"));
   const dist = path.join(frontend, "dist");
@@ -54,8 +64,9 @@ export function createApp() {
   app.use("/assets", express.static(path.join(assets, "assets")));
   app.use("/public", express.static(path.join(__dirname, "public")));
   app.get("/health", (_req, res) => res.json({ status: "ok" }));
+  installAuth(app, options.db, options);
+  app.use("/referrals", referralRouter(options.db));
   app.get("/", (_req, res) => res.render("pages/start.njk"));
-  app.get("/login", (_req, res) => res.render("pages/unavailable.njk"));
   app.use((_req, res) =>
     res.status(404).render("pages/error.njk", {
       title: "Page not found",

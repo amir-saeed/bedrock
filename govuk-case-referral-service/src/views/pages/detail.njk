@@ -1,0 +1,16 @@
+{% extends "layouts/base.njk" %}
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+{% set title = "Referral " + referral.reference %}
+
+{% block beforeContent %}
+  {{ super() }}
+  {{ govukBackLink({ text: "Back to referrals", href: "/referrals" }) }}
+{% endblock %}
+{% block pageContent %}
+  <h1 class="govuk-heading-xl">{{ title }}</h1>
+  <p class="govuk-body">Status {{ govukTag({ text: referral.status }) }}</p>
+  <p class="govuk-body">Date submitted <time datetime="{{ referral.createdAt }}">{{ referral.submittedDate }}</time></p>
+  {% set record = referral %}
+  {% include "partials/referral-summary.njk" %}
+{% endblock %}

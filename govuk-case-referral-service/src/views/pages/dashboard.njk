@@ -1,0 +1,30 @@
+{% extends "layouts/base.njk" %}
+{% from "govuk/components/table/macro.njk" import govukTable %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+{% set title = "Referrals" %}
+{% set contentWidth = "govuk-grid-column-full" %}
+
+{% block pageContent %}
+  <h1 class="govuk-heading-xl">{{ title }}</h1>
+  {% if referrals.length %}
+    {% set rows = [] %}
+    {% for referral in referrals %}
+      {% set link %}<a class="govuk-link" href="/referrals/{{ referral.reference | urlencode }}">{{ referral.reference }}</a>{% endset %}
+      {% set status = govukTag({ text: referral.status }) %}
+      {% set submitted %}<time datetime="{{ referral.createdAt }}">{{ referral.submittedDate }}</time>{% endset %}
+      {% set added = rows.push([
+        { html: link }, { text: referral.caseReference }, { text: referral.referralType },
+        { text: referral.priority }, { html: status }, { html: submitted }
+      ]) %}
+    {% endfor %}
+    {{ govukTable({
+      caption: "Your submitted referrals" if user.role == "caseworker" else "All submitted referrals",
+      captionClasses: "govuk-table__caption--m",
+      head: [{ text: "Referral reference" }, { text: "Case reference" }, { text: "Referral type" },
+             { text: "Priority" }, { text: "Status" }, { text: "Date submitted" }],
+      firstCellIsHeader: true, rows: rows
+    }) }}
+  {% else %}
+    <p class="govuk-body">{% if user.role == "caseworker" %}You have no submitted referrals.{% else %}No referrals have been submitted.{% endif %}</p>
+  {% endif %}
+{% endblock %}

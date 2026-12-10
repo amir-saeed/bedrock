@@ -2,10 +2,12 @@
 {% from "govuk/components/service-navigation/macro.njk" import govukServiceNavigation %}
 {% from "govuk/components/phase-banner/macro.njk" import govukPhaseBanner %}
 
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
 {% set serviceName = "Justice Case Referral Service" %}
 {% set themeColor = "#31464b" %}
 
-{% block pageTitle %}{{ title }} – {{ serviceName }}{% endblock %}
+{% block pageTitle %}{% if hasErrors %}Error: {% endif %}{{ title }} – {{ serviceName }}{% endblock %}
 {% block head %}
   <link rel="stylesheet" href="/frontend/govuk-frontend.min.css">
   <link rel="stylesheet" href="/public/application.css">
@@ -13,7 +15,27 @@
 {% block headIcons %}{% endblock %}
 {% block header %}
   <header>
-    {{ govukServiceNavigation({ serviceName: serviceName, serviceUrl: "/" }) }}
+    {% set navigation = [] %}
+    {% if user %}
+      {% set navigation = [{ text: "View referrals", href: "/referrals" }] %}
+      {% if user.role == "caseworker" %}
+        {% set navigation = navigation.concat([{ text: "Create a referral", href: "/referrals/new" }]) %}
+      {% endif %}
+      {% set signOut %}
+        <li class="govuk-service-navigation__item">
+          <form method="post" action="/logout">
+            {% include "partials/csrf.njk" %}
+            {{ govukButton({ text: "Sign out", classes: "govuk-button--secondary govuk-!-margin-bottom-0" }) }}
+          </form>
+        </li>
+      {% endset %}
+    {% endif %}
+    {{ govukServiceNavigation({
+      serviceName: serviceName,
+      serviceUrl: "/",
+      navigation: navigation,
+      slots: { navigationEnd: signOut }
+    }) }}
   </header>
 {% endblock %}
 {% block beforeContent %}
@@ -24,7 +46,7 @@
 {% endblock %}
 {% block content %}
   <div class="govuk-grid-row">
-    <div class="govuk-grid-column-two-thirds">
+    <div class="{{ contentWidth | default('govuk-grid-column-two-thirds') }}">
       {% block pageContent %}{% endblock %}
     </div>
   </div>

@@ -1,0 +1,15 @@
+{% extends "layouts/base.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% set title = "Check your answers" %}
+
+{% block pageContent %}
+  <h1 class="govuk-heading-xl">{{ title }}</h1>
+  {% set record = draft %}
+  {% set canChange = true %}
+  {% include "partials/referral-summary.njk" %}
+  <form method="post" action="/referrals/submit">
+    {% include "partials/csrf.njk" %}
+    <input type="hidden" name="submissionId" value="{{ draft.submissionId }}">
+    {{ govukButton({ text: "Submit referral", preventDoubleClick: true }) }}
+  </form>
+{% endblock %}

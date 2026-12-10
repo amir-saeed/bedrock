@@ -1,0 +1,29 @@
+{% extends "layouts/base.njk" %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% set title = "Sign in" %}
+{% set hasErrors = error %}
+
+{% block pageContent %}
+  {% if error %}
+    {{ govukErrorSummary({
+      titleText: "There is a problem",
+      errorList: [{ text: error, href: "#username" }]
+    }) }}
+  {% endif %}
+  <h1 class="govuk-heading-xl">{{ title }}</h1>
+  <p class="govuk-body">Use your demonstration account to access referrals.</p>
+  <form method="post" action="/login" novalidate>
+    {% include "partials/csrf.njk" %}
+    {{ govukInput({
+      name: "username", id: "username", label: { text: "Username" }, value: username,
+      autocomplete: "username", spellcheck: false, errorMessage: { text: error } if error
+    }) }}
+    {{ govukInput({
+      name: "password", id: "password", type: "password",
+      label: { text: "Password" }, autocomplete: "current-password"
+    }) }}
+    {{ govukButton({ text: "Sign in" }) }}
+  </form>
+{% endblock %}

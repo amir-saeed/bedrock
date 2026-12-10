@@ -1,0 +1,53 @@
+{% extends "layouts/base.njk" %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/textarea/macro.njk" import govukTextarea %}
+{% set title = "Enter referral details" %}
+{% set errorList = [] %}
+{% for key in ["caseReference", "referralType", "priority", "description"] %}
+  {% if errors[key] %}
+    {% set added = errorList.push({ text: errors[key], href: "#" + key }) %}
+  {% endif %}
+{% endfor %}
+{% set hasErrors = errorList.length > 0 %}
+
+{% macro choices(name, label, options) %}
+  {% set items = [] %}
+  {% for option in options %}
+    {% set added = items.push({ text: option, value: option }) %}
+  {% endfor %}
+  {{ govukRadios({
+    name: name, value: values[name], items: items,
+    fieldset: { legend: { text: label, classes: "govuk-fieldset__legend--m" } },
+    errorMessage: { text: errors[name] } if errors[name]
+  }) }}
+{% endmacro %}
+
+{% block pageContent %}
+  {% if hasErrors %}
+    {{ govukErrorSummary({ titleText: "There is a problem", errorList: errorList }) }}
+  {% endif %}
+  <h1 class="govuk-heading-xl">{{ title }}</h1>
+  <p class="govuk-body">Complete all four fields using made-up case details.</p>
+  <form method="post" action="/referrals/new" novalidate>
+    {% include "partials/csrf.njk" %}
+    {{ govukInput({
+      id: "caseReference", name: "caseReference", value: values.caseReference,
+      label: { text: "Case reference", classes: "govuk-label--m" },
+      classes: "govuk-input--width-20", spellcheck: false,
+      hint: { text: "Use 3 to 30 letters, numbers or hyphens. For example, DEMO-123." },
+      errorMessage: { text: errors.caseReference } if errors.caseReference
+    }) }}
+    {{ choices("referralType", "Referral type", referralTypes) }}
+    {{ choices("priority", "Priority", priorities) }}
+    {{ govukTextarea({
+      id: "description", name: "description", value: values.description,
+      label: { text: "Description", classes: "govuk-label--m" },
+      hint: { text: "Describe the support needed in 500 characters or fewer. Leave out names, addresses, dates of birth and National Insurance numbers." },
+      errorMessage: { text: errors.description } if errors.description
+    }) }}
+    {{ govukButton({ text: "Check your answers" }) }}
+  </form>
+{% endblock %}

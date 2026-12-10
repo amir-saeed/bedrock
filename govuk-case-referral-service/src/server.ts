@@ -1,19 +1,23 @@
+import { requireDemoEnvironment } from "./database/seed";
 import { createApp } from "./app";
 import { defaultDatabasePath, openDatabase } from "./database";
 
 function start() {
-  if (
-    !["development", "test"].includes(process.env.NODE_ENV ?? "development")
-  ) {
-    throw new Error("Unsupported environment");
-  }
+  requireDemoEnvironment();
   const port = Number(process.env.PORT ?? 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error("Invalid port");
-  const app = createApp();
+  const sessionSecret = process.env.SESSION_SECRET;
+  if (
+    !sessionSecret ||
+    Buffer.byteLength(sessionSecret) < 32 ||
+    sessionSecret.startsWith("<")
+  )
+    throw new Error("Set SESSION_SECRET");
   const database = openDatabase(
     process.env.DATABASE_PATH ?? defaultDatabasePath,
   );
+  const app = createApp({ db: database, sessionSecret });
   const server = app.listen(port, "127.0.0.1");
   server.once("listening", () =>
     console.info(JSON.stringify({ event: "listening", port })),

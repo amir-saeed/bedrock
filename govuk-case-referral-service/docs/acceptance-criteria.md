@@ -1,6 +1,6 @@
 # Acceptance criteria
 
-Proposed for stakeholder review. Test paths identify planned coverage. Phase 2 integration results are recorded below.
+Proposed for stakeholder review. Test paths identify planned coverage. Phase 3 results are recorded below.
 
 ## AC-001 Start
 
@@ -71,20 +71,20 @@ Given a keyboard user with JavaScript disabled, when I sign in, complete, amend,
 | Requirement | Acceptance criterion | Planned test or gate | Status |
 | --- | --- | --- | --- |
 | FR-001 | AC-001 | `tests/integration/start.test.cjs` | Passed (HTTP) |
-| FR-002 | AC-002 | `tests/integration/auth.test.ts` | Planned |
-| FR-003 | AC-003 | `tests/integration/validation.test.ts` | Planned |
-| FR-004 | AC-004 | `tests/e2e/change-answers.spec.ts` | Planned |
-| FR-005 | AC-005 | `tests/integration/submission.test.ts` | Planned |
-| FR-006 | AC-006 | `tests/e2e/confirmation.spec.ts` | Planned |
-| FR-007 | AC-007 | `tests/integration/dashboard.test.ts` | Planned |
+| FR-002 | AC-002 | `tests/integration/auth.test.cjs` | Passed |
+| FR-003 | AC-003 | `tests/unit/referrals.test.cjs` | Passed validation and browser error journey |
+| FR-004 | AC-004 | `tests/e2e/referral.spec.ts` | Passed amendment journey |
+| FR-005 | AC-005 | `tests/integration/referrals.test.cjs` | Passed concurrent submission and replay |
+| FR-006 | AC-006 | `tests/e2e/referral.spec.ts` | Passed |
+| FR-007 | AC-007 | `tests/integration/referrals.test.cjs` | Passed role and ownership checks |
 | FR-008 | AC-008 | `tests/integration/health.test.cjs` | Passed |
-| SEC-001 | AC-009 | `tests/integration/auth.test.ts` | Planned |
-| SEC-002 | AC-010 | `tests/integration/session.test.ts` | Planned |
-| SEC-003 | AC-011 | `tests/integration/access.test.ts` | Planned |
-| SEC-004 | AC-012 | `tests/integration/boundaries.test.ts` | Planned |
-| NFR-001 | AC-013 | `tests/integration/database.test.cjs` | Initialisation and constraints passed. Seeding pending. |
+| SEC-001 | AC-009 | `tests/integration/auth.test.cjs` | Passed |
+| SEC-002 | AC-010 | `tests/integration/auth.test.cjs` | Passed HTTP session and CSRF checks. HTTPS verification pending. |
+| SEC-003 | AC-011 | `tests/integration/referrals.test.cjs` | Passed |
+| SEC-004 | AC-012 | `tests/integration/auth.test.cjs` | Size limits, escaping and headers covered. Independent review pending. |
+| NFR-001 | AC-013 | `tests/integration/database.test.cjs` | Persistence and constraints passed. Auth suite verifies reseeding. |
 | NFR-002 | AC-014 | `.github/workflows/ci.yml` | Planned |
-| A11Y-001 | AC-015 | `tests/e2e/validation.spec.ts` | Planned |
-| A11Y-002 | AC-016 | `tests/accessibility/journey.spec.ts` | Planned |
+| A11Y-001 | AC-015 | `tests/e2e/referral.spec.ts` | Passed keyboard activation of case-reference error link. Manual review pending. |
+| A11Y-002 | AC-016 | `tests/accessibility/journey.spec.ts` | Seven automated page scans passed. No-JavaScript browser journey passed. Manual review pending. |
 
 Record executed commands, environment and results when implementation reaches each criterion. Manual accessibility results belong alongside the automated report.

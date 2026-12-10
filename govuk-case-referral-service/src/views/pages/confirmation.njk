@@ -1,0 +1,16 @@
+{% extends "layouts/base.njk" %}
+{% from "govuk/components/panel/macro.njk" import govukPanel %}
+{% set title = "Referral submitted" %}
+
+{% block pageContent %}
+  {% set referenceText %}Your referral reference<br><strong>{{ referral.reference }}</strong>{% endset %}
+  {{ govukPanel({ titleText: title, html: referenceText }) }}
+  <h2 class="govuk-heading-m">What happens next</h2>
+  <p class="govuk-body">The referral has been saved. A reviewer can now view it in this demonstration service.</p>
+  <ul class="govuk-list govuk-list--spaced">
+    <li><a class="govuk-link" href="/referrals">View existing referrals</a></li>
+    {% if user.role == "caseworker" %}
+      <li><a class="govuk-link" href="/referrals/new">Create another referral</a></li>
+    {% endif %}
+  </ul>
+{% endblock %}

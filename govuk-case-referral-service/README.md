@@ -4,7 +4,7 @@ A fictional UK government-style service for interview demonstrations. Caseworker
 
 ## Current status
 
-The Phase 2 application serves the start page and health endpoint. Start now opens a sign-in availability page. Authentication and referral submission are scheduled for Phase 3. See the [acceptance criteria](docs/acceptance-criteria.md) for test coverage.
+Caseworkers can sign in, enter and amend a draft, submit it and retrieve their own referrals. Reviewers can view all submissions. The [acceptance criteria](docs/acceptance-criteria.md) record automated coverage and outstanding manual checks.
 
 ## User journey
 
@@ -40,16 +40,30 @@ Use Node.js 24 LTS and strict TypeScript. Express Session holds the authenticate
 
 ## Developer setup
 
-From this project directory on macOS, Linux or WSL2, use Node.js 24 LTS and npm. Run the following to install locked dependencies, build and start the local service.
+From this project directory on macOS, Linux or Windows WSL2, use Node.js 24 LTS and npm. Install locked dependencies, then copy the configuration template to a private local file.
 
 ```sh
 npm ci
+cp .env.example .env
+chmod 600 .env
+```
+
+In the copy, replace every placeholder. Set `NODE_ENV=development`, `PORT=3000` and `DATABASE_PATH=./data/referrals.sqlite`. Generate a random session secret in your own terminal using `openssl rand -hex 32` and set `SESSION_SECRET` to its output. Choose distinct fictional usernames and local passwords for the caseworker and reviewer variables. Keep credentials out of source control.
+
+```sh
+npm run db:seed
 npm run dev
 ```
 
-Open http://127.0.0.1:3000/ for the start page or http://127.0.0.1:3000/health for the liveness response. Stop the process with Ctrl+C. The server opens a SQLite database at `./data/referrals.sqlite` and creates missing tables. Run `npm run db:init` to initialise it separately. Use `npm run build` followed by `npm start` to run compiled output.
+Open http://127.0.0.1:3000/ and select **Start now**. Sign in with the caseworker account to create a synthetic referral, then sign out and use the reviewer account to find its reference. Stop the process with Ctrl+C. Repeating the seed command updates password hashes for the configured usernames and preserves referrals. `npm run db:init` creates the schema separately. Use `npm run build` followed by `npm start` to start compiled output. Sessions and unfinished drafts expire after 30 minutes of inactivity and are lost on restart. Submitted referrals persist in SQLite.
 
-Configuration is optional. Set `PORT`, `DATABASE_PATH` and `NODE_ENV` through the environment or a private local `.env` file. Use `development` or `test`. If copying `.env.example`, replace the placeholders first. The demo account fields and session secret are reserved for Phase 3. Run `npm run check` for formatting, lint, type checks, compilation and isolated integration tests.
+Run `npm run check` for formatting, lint, strict TypeScript compilation and Jest tests. For isolated Chromium checks, run the following. The browser test server creates its own in-memory database and synthetic accounts.
+
+```sh
+npx playwright install chromium --only-shell
+npm run test:e2e
+npm run test:a11y
+```
 
 ## Working with Claude Code
 
