@@ -1,0 +1,39 @@
+{
+  "name": "govuk-case-referral-service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local fictional Justice Case Referral Service",
+  "engines": {
+    "node": "^22.20.0 || ^24.0.0"
+  },
+  "scripts": {
+    "build": "tsc && node scripts/copy-assets.cjs",
+    "typecheck": "tsc --noEmit",
+    "start": "node --env-file-if-exists=.env dist/server.js",
+    "dev": "npm run build && npm start",
+    "db:init": "npm run build && node --env-file-if-exists=.env dist/database/init.js",
+    "test": "npm run test:integration",
+    "test:integration": "npm run build && jest --runInBand tests/integration",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
+    "lint": "eslint src scripts tests",
+    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.cjs\" scripts package.json tsconfig.json eslint.config.mjs",
+    "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.cjs\" scripts package.json tsconfig.json eslint.config.mjs"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "govuk-frontend": "^6.6.0",
+    "helmet": "^8.3.1",
+    "nunjucks": "^3.2.4"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "@types/nunjucks": "^3.2.7",
+    "eslint": "^10.16.0",
+    "jest": "^30.5.2",
+    "prettier": "^3.10.2",
+    "supertest": "^7.3.2",
+    "typescript": "5.9",
+    "typescript-eslint": "^8.75.0"
+  }
+}

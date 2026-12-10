@@ -1,6 +1,6 @@
 # Acceptance criteria
 
-Proposed for stakeholder review. Test paths identify planned coverage. No application tests have run.
+Proposed for stakeholder review. Test paths identify planned coverage. Phase 2 integration results are recorded below.
 
 ## AC-001 Start
 
@@ -70,19 +70,19 @@ Given a keyboard user with JavaScript disabled, when I sign in, complete, amend,
 
 | Requirement | Acceptance criterion | Planned test or gate | Status |
 | --- | --- | --- | --- |
-| FR-001 | AC-001 | `tests/e2e/start.spec.ts` | Planned |
+| FR-001 | AC-001 | `tests/integration/start.test.cjs` | Passed (HTTP) |
 | FR-002 | AC-002 | `tests/integration/auth.test.ts` | Planned |
 | FR-003 | AC-003 | `tests/integration/validation.test.ts` | Planned |
 | FR-004 | AC-004 | `tests/e2e/change-answers.spec.ts` | Planned |
 | FR-005 | AC-005 | `tests/integration/submission.test.ts` | Planned |
 | FR-006 | AC-006 | `tests/e2e/confirmation.spec.ts` | Planned |
 | FR-007 | AC-007 | `tests/integration/dashboard.test.ts` | Planned |
-| FR-008 | AC-008 | `tests/integration/health.test.ts` | Planned |
+| FR-008 | AC-008 | `tests/integration/health.test.cjs` | Passed |
 | SEC-001 | AC-009 | `tests/integration/auth.test.ts` | Planned |
 | SEC-002 | AC-010 | `tests/integration/session.test.ts` | Planned |
 | SEC-003 | AC-011 | `tests/integration/access.test.ts` | Planned |
 | SEC-004 | AC-012 | `tests/integration/boundaries.test.ts` | Planned |
-| NFR-001 | AC-013 | `tests/integration/database.test.ts` | Planned |
+| NFR-001 | AC-013 | `tests/integration/database.test.cjs` | Initialisation and constraints passed. Seeding pending. |
 | NFR-002 | AC-014 | `.github/workflows/ci.yml` | Planned |
 | A11Y-001 | AC-015 | `tests/e2e/validation.spec.ts` | Planned |
 | A11Y-002 | AC-016 | `tests/accessibility/journey.spec.ts` | Planned |

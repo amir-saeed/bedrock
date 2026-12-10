@@ -4,7 +4,7 @@ A fictional UK government-style service for interview demonstrations. Caseworker
 
 ## Current status
 
-Phase 1 provides the specification, engineering guidance and Claude Code configuration. The application entry points, package scripts, tests, container and CI workflow belong to later delivery phases. Start with the [requirements](docs/requirements.md), [acceptance criteria](docs/acceptance-criteria.md) and [decisions awaiting review](docs/decisions.md).
+The Phase 2 application serves the start page and health endpoint. Start now opens a sign-in availability page. Authentication and referral submission are scheduled for Phase 3. See the [acceptance criteria](docs/acceptance-criteria.md) for test coverage.
 
 ## User journey
 
@@ -40,15 +40,16 @@ Use Node.js 24 LTS and strict TypeScript. Express Session holds the authenticate
 
 ## Developer setup
 
-On macOS, Linux or Windows using WSL2, open a shell in this project directory. Phase 1 can be reviewed without installing application dependencies. For application development prepare Node.js 24 LTS with npm, Git and optionally Docker with Compose. Dependencies and a generated lockfile will be added during application setup.
-
-For local configuration, copy the template and edit the copy in a trusted editor.
+From this project directory on macOS, Linux or WSL2, use Node.js 24 LTS and npm. Run the following to install locked dependencies, build and start the local service.
 
 ```sh
-cp .env.example .env
+npm ci
+npm run dev
 ```
 
-Set `NODE_ENV` to `development`, choose a free `PORT` and set `DATABASE_PATH` to a file under `data/`. Generate a private `SESSION_SECRET` in your own terminal with `openssl rand -hex 32`. Set both pairs of demo account variables to different synthetic logins and unique passwords. Keep the local file private. The planned seed operation will hash passwords and preserve existing referrals across repeated runs. Demo authentication must refuse production startup.
+Open http://127.0.0.1:3000/ for the start page or http://127.0.0.1:3000/health for the liveness response. Stop the process with Ctrl+C. The server opens a SQLite database at `./data/referrals.sqlite` and creates missing tables. Run `npm run db:init` to initialise it separately. Use `npm run build` followed by `npm start` to run compiled output.
+
+Configuration is optional. Set `PORT`, `DATABASE_PATH` and `NODE_ENV` through the environment or a private local `.env` file. Use `development` or `test`. If copying `.env.example`, replace the placeholders first. The demo account fields and session secret are reserved for Phase 3. Run `npm run check` for formatting, lint, type checks, compilation and isolated integration tests.
 
 ## Working with Claude Code
 
@@ -60,6 +61,6 @@ The business analyst and solution architect advise on scope and design. Backend,
 
 The [test strategy](docs/test-strategy.md) covers isolated databases, authentication, cross-owner access, duplicate submission and browser journeys. Pair automated accessibility checks with keyboard, zoom and screen-reader testing. Full WCAG compliance and government assessment require separate evidence.
 
-Later delivery adds local run and database commands, Docker Compose bound to localhost, and CI gates for formatting, linting, types, tests, dependency audit, application and image builds. Document executable commands as each becomes available.
+Later delivery adds Docker Compose bound to localhost, and CI gates for formatting, linting, types, tests, dependency audit, application and image builds. Document executable commands as each becomes available.
 
 Before any production proposal, replace demo login with approved OIDC, select a durable session store, and agree data retention, operational monitoring, recovery, accessibility assessment and release ownership. This repository currently targets a local demonstration.

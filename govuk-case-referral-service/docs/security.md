@@ -17,3 +17,7 @@ Proposed controls for a localhost demonstration with synthetic data only. Likeli
 | Source and credentials | Context sent to unapproved model, tool or log | Medium | High | Isolate synthetic workspace, exclude credential paths, approve provider and retention, restrict integrations | Review context scope, external destinations and managed policy before use | Authorised providers process submitted context |
 
 Structured events should contain event name, outcome, timestamp and an independent correlation ID. Exclude raw bodies, cookies, tokens, passwords, usernames and referral descriptions. Use a strong locally generated session secret. Isolate demo account credentials, SQLite files and sidecar files from version control and container builds. Real-world deployment needs an approved identity provider, shared session infrastructure with expiry, TLS, data governance and operational monitoring.
+
+## Phase 2 dependency audit
+
+The runtime-only npm audit reported zero vulnerabilities. The full audit reported 18 moderate findings through Jest’s development dependencies, including glob and minimatch. The suggested Jest version change retained findings. Recheck the dependency chain before release.

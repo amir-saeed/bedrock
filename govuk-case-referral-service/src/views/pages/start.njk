@@ -1,0 +1,18 @@
+{% extends "layouts/base.njk" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% set title = "Register a case referral" %}
+
+{% block pageContent %}
+  <h1 class="govuk-heading-xl">{{ title }}</h1>
+  <p class="govuk-body-l">Use this service to refer a fictional case for housing, legal, welfare or other support.</p>
+  <h2 class="govuk-heading-m">Before you start</h2>
+  <p class="govuk-body">You will need:</p>
+  <ul class="govuk-list govuk-list--bullet">
+    <li>a demonstration caseworker account</li>
+    <li>a synthetic case reference</li>
+    <li>the type of support needed and its priority</li>
+    <li>a short description using made-up details</li>
+  </ul>
+  <p class="govuk-body">Leave out names, addresses, dates of birth and National Insurance numbers.</p>
+  {{ govukButton({ text: "Start now", href: "/login", isStartButton: true }) }}
+{% endblock %}

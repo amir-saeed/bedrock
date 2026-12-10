@@ -1,0 +1,5 @@
+/* Use system fonts for this fictional service. */
+.govuk-template,
+.govuk-template__body [class*="govuk-"] {
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
