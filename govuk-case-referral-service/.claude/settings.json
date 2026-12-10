@@ -1,0 +1,72 @@
+{
+  "permissions": {
+    "defaultMode": "plan",
+    "disableBypassPermissionsMode": "disable",
+    "allow": [
+      "Read(./.env.example)",
+      "Bash(git status --short)"
+    ],
+    "ask": [
+      "Bash",
+      "WebFetch",
+      "WebSearch",
+      "Edit(./.claude/**)",
+      "Read(./.env.*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.envrc)",
+      "Read(./.env.local)",
+      "Read(./.env.*.local)",
+      "Read(./.env.production*)",
+      "Read(./.env.development*)",
+      "Read(./.env.staging*)",
+      "Read(./.env.test*)",
+      "Read(./.env.secret*)",
+      "Read(./data/**)",
+      "Read(./**/*.db*)",
+      "Read(./**/*.sqlite*)",
+      "Read(./**/*.key)",
+      "Read(./**/*.pem)",
+      "Read(~/.aws/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.gnupg/**)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "autoAllowBashIfSandboxed": false,
+    "allowUnsandboxedCommands": false,
+    "network": {
+      "allowedDomains": []
+    },
+    "filesystem": {
+      "denyRead": [
+        ".env",
+        ".envrc",
+        ".env.local",
+        ".env.*.local",
+        ".env.production*",
+        ".env.development*",
+        ".env.staging*",
+        ".env.test*",
+        ".env.secret*",
+        "data",
+        "**/*.db*",
+        "**/*.sqlite*",
+        "**/*.key",
+        "**/*.pem",
+        "~/.aws",
+        "~/.ssh",
+        "~/.gnupg"
+      ],
+      "denyWrite": [
+        ".claude/settings.json",
+        ".git",
+        "~/.aws",
+        "~/.ssh"
+      ]
+    }
+  }
+}

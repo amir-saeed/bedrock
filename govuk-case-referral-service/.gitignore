@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+.env*
+!.env.example
+*.pem
+*.key
+data/
+*.sqlite*
+*.db
+*.db-*
+.claude/settings.local.json
+.DS_Store
