@@ -36,7 +36,7 @@ Use Node.js 24 LTS and strict TypeScript. Express Session holds the authenticate
 | `docs/` | Product scope, acceptance criteria, decisions, architecture, threats, testing, delivery and AI governance |
 | `src/` | Application factory and server entry point, HTTP layers, business logic, persistence and templates |
 | `tests/` | Unit, integration, browser and accessibility suites with synthetic fixtures |
-| `.github/workflows/` | Requested project-relative CI location. GitHub discovers workflows from the Git repository root. Running CI from the enclosing bedrock repository will require root-level integration. |
+| `.github/workflows/ci.yml` | Project link to the runnable workflow at the enclosing Git repository root |
 
 ## Developer setup
 
@@ -65,6 +65,27 @@ npm run test:e2e
 npm run test:a11y
 ```
 
+## Run with Docker Compose
+
+From this project folder, configure the private `.env` described above and start Docker. Compose uses a dedicated SQLite volume. Seed it once with the synthetic credentials, then start the service.
+
+```sh
+docker compose build
+docker compose --profile setup run --rm seed
+docker compose up -d --wait referrals
+docker compose ps
+```
+
+Open http://127.0.0.1:3000/ or use the port set in `.env`. The host mapping is loopback-only. The seed process receives the passwords and writes hashes to the volume. The web process receives the session secret. Run `docker compose down` to stop the demo and retain submitted referrals. Restart with `docker compose up -d --wait referrals`. The host development database and the Compose volume are separate.
+
+## Continuous integration and rollback
+
+GitHub Actions runs four independent checks on pull requests to main and pushes to main. The quality job performs a clean install, formatting, lint, type checking, compilation and unit/integration tests. Browser checks use Chromium with synthetic accounts and retain HTML reports and failure traces for seven days. The dependency job audits runtime and development dependencies and fails on moderate or higher findings. The container job builds the image and probes health and sign-in. The workflow has read-only repository permissions and uses SHA-pinned actions.
+
+Configure branch protection to require **Referral service quality**, **Referral service dependencies**, **Referral service browser** and **Referral service container**, together with human review. To review coverage locally, run `npm run test:coverage`. The [delivery plan](docs/delivery-plan.md) records release evidence and outstanding decisions.
+
+Before updating an existing demonstration, record the candidate Git revision and the running image ID with `docker compose images`. Stop the service before taking a consistent snapshot of the database volume. To roll back, use the previous reviewed source revision to rebuild and recreate the service with the same Compose project and volume. Verify health, sign-in and a known synthetic referral. If a future schema change affects compatibility, restore a verified backup into a separate volume and validate it before switching.
+
 ## Working with Claude Code
 
 Open this directory as the working project using `claude` on a supported workstation. Inspect the project settings before granting trust. Use plan mode for discovery. For a feature, supply a requirement ID to `/implement-feature`, review its acceptance examples, and approve the proposed change. Use `/gds-component` for templates, `/write-playwright-tests` for journeys, `/security-review` and `/review-pr` for independent review, and `/release-checklist` to record delivery evidence.
@@ -75,6 +96,6 @@ The business analyst and solution architect advise on scope and design. Backend,
 
 The [test strategy](docs/test-strategy.md) covers isolated databases, authentication, cross-owner access, duplicate submission and browser journeys. Pair automated accessibility checks with keyboard, zoom and screen-reader testing. Full WCAG compliance and government assessment require separate evidence.
 
-Later delivery adds Docker Compose bound to localhost, and CI gates for formatting, linting, types, tests, dependency audit, application and image builds. Document executable commands as each becomes available.
+Release approval belongs to the human project owner after review of the checklist, audit results and outstanding accessibility evidence.
 
 Before any production proposal, replace demo login with approved OIDC, select a durable session store, and agree data retention, operational monitoring, recovery, accessibility assessment and release ownership. This repository currently targets a local demonstration.

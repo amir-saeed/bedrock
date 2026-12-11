@@ -21,7 +21,8 @@
     "db:seed": "npm run build && node --env-file-if-exists=.env dist/database/seed.js",
     "test:unit": "npm run build && jest --runInBand tests/unit",
     "test:e2e": "npm run build && playwright test tests/e2e",
-    "test:a11y": "npm run build && playwright test tests/accessibility"
+    "test:a11y": "npm run build && playwright test tests/accessibility",
+    "test:coverage": "npm run build && jest --coverage --collectCoverageFrom=\"dist/**/*.js\" --runInBand tests/unit tests/integration"
   },
   "dependencies": {
     "csrf-sync": "^4.2.1",
@@ -46,11 +47,5 @@
     "supertest": "^7.3.2",
     "typescript": "5.9",
     "typescript-eslint": "^8.75.0"
-  },
-  "jest": {
-    "testMatch": [
-      "**/tests/unit/**/*.test.cjs",
-      "**/tests/integration/**/*.test.cjs"
-    ]
   }
 }

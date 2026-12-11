@@ -18,7 +18,7 @@ function start() {
     process.env.DATABASE_PATH ?? defaultDatabasePath,
   );
   const app = createApp({ db: database, sessionSecret });
-  const server = app.listen(port, "127.0.0.1");
+  const server = app.listen(port, process.env.HOST ?? "127.0.0.1");
   server.once("listening", () =>
     console.info(JSON.stringify({ event: "listening", port })),
   );

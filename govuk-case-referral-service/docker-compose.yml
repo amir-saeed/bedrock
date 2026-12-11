@@ -1,0 +1,26 @@
+services:
+  referrals:
+    build: .
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: development
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in your local .env}
+    volumes:
+      - referrals-data:/app/data
+
+  seed:
+    profiles: [setup]
+    build: .
+    command: ["node", "dist/database/seed.js"]
+    environment:
+      NODE_ENV: development
+      DEMO_CASEWORKER_USERNAME: ${DEMO_CASEWORKER_USERNAME:-}
+      DEMO_CASEWORKER_PASSWORD: ${DEMO_CASEWORKER_PASSWORD:-}
+      DEMO_REVIEWER_USERNAME: ${DEMO_REVIEWER_USERNAME:-}
+      DEMO_REVIEWER_PASSWORD: ${DEMO_REVIEWER_PASSWORD:-}
+    volumes:
+      - referrals-data:/app/data
+
+volumes:
+  referrals-data:
