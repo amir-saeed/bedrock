@@ -3,3 +3,18 @@
 .govuk-template__body [class*="govuk-"] {
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
+
+.referrals-table-region {
+  overflow-x: auto;
+}
+
+.referrals-table-region:focus-visible {
+  outline: 3px solid #0b0c0c;
+  box-shadow: 0 0 0 6px #ffdd00;
+}
+
+.govuk-heading-xl,
+.govuk-summary-list__value,
+.govuk-panel__body {
+  overflow-wrap: anywhere;
+}

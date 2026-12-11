@@ -20,3 +20,19 @@ Explore two browser tabs, reload after submission, back navigation, draft expiry
 ## CI and evidence
 
 Require formatting, lint, strict type checking, unit and integration checks, dependency audit, build, browser installation, journey and accessibility suites and container build. Use isolated synthetic fixtures for reports and traces. Investigate dependency findings before release and record any approved time-limited exception with owner and rationale. Require review on protected main and rerun failed checks after a fix. Release approval also requires a manual accessibility record, container health check and rollback procedure.
+
+## Phase 4 verification, 11 December 2026
+
+Two read-only reviewers inspected the service source for security, correctness and accessibility. The checks used isolated synthetic fixtures on Node.js 22.20.0.
+
+| Check | Result |
+| --- | --- |
+| `npm run check` | Formatting, lint, strict compilation and all 29 Jest tests passed. |
+| `playwright test` | Three Chromium tests passed, including the JavaScript-disabled referral journey. |
+| axe and reflow | Start, login, entry, validation errors, check answers, confirmation, dashboard and detail passed at 320 and 1280 CSS pixels. The narrow dashboard table supports horizontal scrolling by keyboard. |
+| `npm audit --omit=dev` | Zero runtime findings. |
+| `npm audit` | Failed with 18 moderate findings in the Jest development dependency tree involving glob and minimatch. The earlier Jest downgrade retained findings. Reassess when a compatible patched dependency tree is available. |
+
+Review fixes include renewal of the session cookie during read-only activity, allocation of anonymous sessions only when a sign-in form needs a token, and containment of the wide dashboard table. Before the layout fix, the populated dashboard measured 674 CSS pixels at a viewport width of 320.
+
+Human screen-reader testing, actual browser zoom, visual focus and content review remain outstanding. Automated reflow measurement and keyboard checks cover only the interactions exercised.

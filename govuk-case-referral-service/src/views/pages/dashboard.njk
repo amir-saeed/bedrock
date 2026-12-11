@@ -17,6 +17,7 @@
         { text: referral.priority }, { html: status }, { html: submitted }
       ]) %}
     {% endfor %}
+    <div class="referrals-table-region" role="region" aria-label="Submitted referrals" tabindex="0">
     {{ govukTable({
       caption: "Your submitted referrals" if user.role == "caseworker" else "All submitted referrals",
       captionClasses: "govuk-table__caption--m",
@@ -24,6 +25,7 @@
              { text: "Priority" }, { text: "Status" }, { text: "Date submitted" }],
       firstCellIsHeader: true, rows: rows
     }) }}
+    </div>
   {% else %}
     <p class="govuk-body">{% if user.role == "caseworker" %}You have no submitted referrals.{% else %}No referrals have been submitted.{% endif %}</p>
   {% endif %}

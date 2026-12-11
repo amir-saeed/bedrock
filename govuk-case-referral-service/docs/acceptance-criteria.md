@@ -1,6 +1,6 @@
 # Acceptance criteria
 
-Proposed for stakeholder review. Test paths identify planned coverage. Phase 3 results are recorded below.
+Proposed for stakeholder review. Test paths identify planned coverage. Phase 4 results are recorded below.
 
 ## AC-001 Start
 
@@ -81,10 +81,10 @@ Given a keyboard user with JavaScript disabled, when I sign in, complete, amend,
 | SEC-001 | AC-009 | `tests/integration/auth.test.cjs` | Passed |
 | SEC-002 | AC-010 | `tests/integration/auth.test.cjs` | Passed HTTP session and CSRF checks. HTTPS verification pending. |
 | SEC-003 | AC-011 | `tests/integration/referrals.test.cjs` | Passed |
-| SEC-004 | AC-012 | `tests/integration/auth.test.cjs` | Size limits, escaping and headers covered. Independent review pending. |
+| SEC-004 | AC-012 | `tests/integration/auth.test.cjs` | Size limits, escaping and headers covered. Independent source review completed. |
 | NFR-001 | AC-013 | `tests/integration/database.test.cjs` | Persistence and constraints passed. Auth suite verifies reseeding. |
 | NFR-002 | AC-014 | `.github/workflows/ci.yml` | Planned |
 | A11Y-001 | AC-015 | `tests/e2e/referral.spec.ts` | Passed keyboard activation of case-reference error link. Manual review pending. |
-| A11Y-002 | AC-016 | `tests/accessibility/journey.spec.ts` | Seven automated page scans passed. No-JavaScript browser journey passed. Manual review pending. |
+| A11Y-002 | AC-016 | `tests/accessibility/journey.spec.ts` | Eight page states passed automated accessibility and reflow checks at both 320 and 1280 CSS pixels. No-JavaScript browser journey passed. Manual review pending. |
 
 Record executed commands, environment and results when implementation reaches each criterion. Manual accessibility results belong alongside the automated report.

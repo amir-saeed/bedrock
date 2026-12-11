@@ -144,3 +144,29 @@ test("oversized form bodies receive a bounded generic response", async () => {
   expect(response.text).not.toContain("synthetic-marker");
   expect(response.text).toContain("Your form is too large");
 });
+
+test("anonymous information pages avoid allocating sessions", async () => {
+  for (const path of ["/", "/missing", "/health"]) {
+    expect(
+      (await request(app).get(path)).headers["set-cookie"],
+    ).toBeUndefined();
+  }
+  expect((await agent.get("/login")).headers["set-cookie"]).toBeDefined();
+});
+
+test("read-only browsing renews the browser cookie and session", async () => {
+  const { response } = await login();
+  const header = response.headers["set-cookie"][0];
+  const cookie = header.split(";")[0];
+  const expiry = (value) => Date.parse(/Expires=([^;]+)/i.exec(value)[1]);
+  const start = Date.now();
+  const clock = jest.spyOn(Date, "now").mockReturnValue(start + 20 * 60000);
+  const read = () =>
+    request(app).get("/referrals").set("Cookie", cookie).expect(200);
+  await read();
+  clock.mockReturnValue(start + 25 * 60000);
+  const renewed = (await read()).headers["set-cookie"][0];
+  expect(expiry(renewed)).toBeGreaterThan(expiry(header));
+  clock.mockReturnValue(start + 40 * 60000);
+  await read();
+});

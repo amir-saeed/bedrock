@@ -46,6 +46,7 @@ export function installAuth(
       name: cookieName,
       secret: options.sessionSecret,
       resave: false,
+      rolling: true,
       saveUninitialized: false,
       cookie: {
         httpOnly: true,
@@ -64,7 +65,7 @@ export function installAuth(
   app.use((req, res, next) => {
     res.set("Cache-Control", "no-store");
     res.locals.user = req.session.user;
-    res.locals.csrfToken = generateToken(req);
+    if (req.session.user) res.locals.csrfToken = generateToken(req);
     next();
   });
 
@@ -85,7 +86,7 @@ export function installAuth(
       res.redirect(303, "/referrals");
       return;
     }
-    res.render("pages/login.njk");
+    res.render("pages/login.njk", { csrfToken: generateToken(req) });
   });
   app.post("/login", limiter, async (req, res, next) => {
     const username =
