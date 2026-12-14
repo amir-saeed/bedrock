@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Document analysis</title><link rel="stylesheet" href="style.css"><script defer src="client.js"></script></head>
+<body><main><header><h1>Document analysis</h1><p>Read a document alongside its live analysis.</p></header>
+<form id="form"><label for="endpoint">WebSocket endpoint</label><input id="endpoint" type="url" placeholder="wss://…/live" required>
+<div class="pages"><section><h2>Source document</h2><label for="kind">Document type</label><select id="kind"><option value="">Detect automatically</option><option>legal</option><option>technical</option><option>feedback</option><option>general</option></select>
+<label for="doc">Document text</label><textarea id="doc" required minlength="10" rows="13" placeholder="Paste the text you want to analyze"></textarea>
+<button id="submit">Analyze document</button></section>
+<section><h2>Analysis</h2><p id="status" role="status">Ready</p><div id="result"></div></section></div></form></main></body></html>

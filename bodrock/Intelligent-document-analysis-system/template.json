@@ -1,0 +1,928 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::Serverless-2016-10-31",
+  "Description": "Intelligent Document Analysis System",
+  "Parameters": {
+    "FastModel": {
+      "Type": "String",
+      "Default": "us.amazon.nova-lite-v1:0"
+    },
+    "DeepModel": {
+      "Type": "String",
+      "Default": "us.amazon.nova-pro-v1:0"
+    }
+  },
+  "Resources": {
+    "Bucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        }
+      }
+    },
+    "Connections": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "id",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "id",
+            "KeyType": "HASH"
+          }
+        ],
+        "TimeToLiveSpecification": {
+          "AttributeName": "expires",
+          "Enabled": true
+        }
+      }
+    },
+    "Metrics": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "id",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "id",
+            "KeyType": "HASH"
+          }
+        ]
+      }
+    },
+    "Circuits": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "id",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "id",
+            "KeyType": "HASH"
+          }
+        ]
+      }
+    },
+    "DeadLetters": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "MessageRetentionPeriod": 1209600
+      }
+    },
+    "Queue": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "VisibilityTimeout": 2160,
+        "MessageRetentionPeriod": 345600,
+        "RedrivePolicy": {
+          "deadLetterTargetArn": {
+            "Fn::GetAtt": [
+              "DeadLetters",
+              "Arn"
+            ]
+          },
+          "maxReceiveCount": 4
+        }
+      }
+    },
+    "Topic": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {}
+    },
+    "SocketApi": {
+      "Type": "AWS::ApiGatewayV2::Api",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-stream"
+        },
+        "ProtocolType": "WEBSOCKET",
+        "RouteSelectionExpression": "$request.body.action"
+      }
+    },
+    "Classifier": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "src/",
+        "Handler": "app.classifier",
+        "Runtime": "python3.13",
+        "Timeout": 90,
+        "MemorySize": 512,
+        "Tracing": "Active",
+        "Policies": [
+          {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "bedrock:InvokeModel",
+                  "bedrock:InvokeModelWithResponseStream"
+                ],
+                "Resource": [
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:*::foundation-model/*"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*"
+                  }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:GetItem",
+                  "dynamodb:DeleteItem",
+                  "dynamodb:UpdateItem"
+                ],
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "Circuits",
+                    "Arn"
+                  ]
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "s3:GetObject",
+                "Resource": {
+                  "Fn::Sub": "${Bucket.Arn}/inputs/*"
+                }
+              }
+            ]
+          }
+        ],
+        "Environment": {
+          "Variables": {
+            "FAST": {
+              "Ref": "FastModel"
+            },
+            "DEEP": {
+              "Ref": "DeepModel"
+            },
+            "CIRCUITS": {
+              "Ref": "Circuits"
+            },
+            "BUCKET": {
+              "Ref": "Bucket"
+            }
+          }
+        }
+      }
+    },
+    "Processor": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "src/",
+        "Handler": "app.processor",
+        "Runtime": "python3.13",
+        "Timeout": 150,
+        "MemorySize": 512,
+        "Tracing": "Active",
+        "Policies": [
+          {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "bedrock:InvokeModel",
+                  "bedrock:InvokeModelWithResponseStream"
+                ],
+                "Resource": [
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:*::foundation-model/*"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*"
+                  }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:GetItem",
+                  "dynamodb:DeleteItem",
+                  "dynamodb:UpdateItem"
+                ],
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "Circuits",
+                    "Arn"
+                  ]
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "dynamodb:PutItem",
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "Metrics",
+                    "Arn"
+                  ]
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "s3:GetObject",
+                "Resource": {
+                  "Fn::Sub": "${Bucket.Arn}/inputs/*"
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "s3:PutObject",
+                "Resource": {
+                  "Fn::Sub": "${Bucket.Arn}/results/*"
+                }
+              }
+            ]
+          }
+        ],
+        "Environment": {
+          "Variables": {
+            "FAST": {
+              "Ref": "FastModel"
+            },
+            "DEEP": {
+              "Ref": "DeepModel"
+            },
+            "CIRCUITS": {
+              "Ref": "Circuits"
+            },
+            "METRICS": {
+              "Ref": "Metrics"
+            },
+            "BUCKET": {
+              "Ref": "Bucket"
+            }
+          }
+        }
+      }
+    },
+    "Workflow": {
+      "Type": "AWS::Serverless::StateMachine",
+      "Properties": {
+        "Type": "EXPRESS",
+        "Tracing": {
+          "Enabled": true
+        },
+        "Definition": {
+          "StartAt": "Classify",
+          "TimeoutSeconds": 270,
+          "States": {
+            "Classify": {
+              "Type": "Task",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Classifier",
+                  "Arn"
+                ]
+              },
+              "ResultPath": "$.route",
+              "Next": "ChooseModel"
+            },
+            "ChooseModel": {
+              "Type": "Choice",
+              "Choices": [
+                {
+                  "Variable": "$.route.tier",
+                  "StringEquals": "deep",
+                  "Next": "DeepAnalysis"
+                }
+              ],
+              "Default": "FastAnalysis"
+            },
+            "FastAnalysis": {
+              "Type": "Task",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Processor",
+                  "Arn"
+                ]
+              },
+              "Parameters": {
+                "job.$": "$.job",
+                "route.$": "$.route",
+                "tier": "fast"
+              },
+              "End": true
+            },
+            "DeepAnalysis": {
+              "Type": "Task",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Processor",
+                  "Arn"
+                ]
+              },
+              "Parameters": {
+                "job.$": "$.job",
+                "route.$": "$.route",
+                "tier": "deep"
+              },
+              "End": true
+            }
+          }
+        },
+        "Policies": [
+          {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "lambda:InvokeFunction",
+                "Resource": [
+                  {
+                    "Fn::GetAtt": [
+                      "Classifier",
+                      "Arn"
+                    ]
+                  },
+                  {
+                    "Fn::GetAtt": [
+                      "Processor",
+                      "Arn"
+                    ]
+                  }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "xray:PutTraceSegments",
+                  "xray:PutTelemetryRecords",
+                  "xray:GetSamplingRules",
+                  "xray:GetSamplingTargets"
+                ],
+                "Resource": "*"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "Consumer": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "src/",
+        "Handler": "app.consumer",
+        "Runtime": "python3.13",
+        "Timeout": 360,
+        "MemorySize": 512,
+        "Tracing": "Active",
+        "Policies": [
+          {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "bedrock:InvokeModel",
+                  "bedrock:InvokeModelWithResponseStream"
+                ],
+                "Resource": [
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:*::foundation-model/*"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*"
+                  }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:GetItem",
+                  "dynamodb:DeleteItem",
+                  "dynamodb:UpdateItem"
+                ],
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "Circuits",
+                    "Arn"
+                  ]
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "dynamodb:PutItem",
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "Metrics",
+                    "Arn"
+                  ]
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "s3:GetObject",
+                "Resource": {
+                  "Fn::Sub": "${Bucket.Arn}/results/*"
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "s3:ListBucket",
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "Bucket",
+                    "Arn"
+                  ]
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "sns:Publish",
+                "Resource": {
+                  "Ref": "Topic"
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "states:StartSyncExecution",
+                "Resource": {
+                  "Ref": "Workflow"
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "execute-api:ManageConnections",
+                "Resource": {
+                  "Fn::Sub": "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${SocketApi}/live/POST/@connections/*"
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "dynamodb:DeleteItem",
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "Connections",
+                    "Arn"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "Environment": {
+          "Variables": {
+            "FAST": {
+              "Ref": "FastModel"
+            },
+            "DEEP": {
+              "Ref": "DeepModel"
+            },
+            "CIRCUITS": {
+              "Ref": "Circuits"
+            },
+            "METRICS": {
+              "Ref": "Metrics"
+            },
+            "BUCKET": {
+              "Ref": "Bucket"
+            },
+            "TOPIC": {
+              "Ref": "Topic"
+            },
+            "WORKFLOW": {
+              "Ref": "Workflow"
+            },
+            "CONNECTIONS": {
+              "Ref": "Connections"
+            },
+            "SOCKET_ENDPOINT": {
+              "Fn::Sub": "https://${SocketApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/live"
+            }
+          }
+        },
+        "Events": {
+          "Queued": {
+            "Type": "SQS",
+            "Properties": {
+              "Queue": {
+                "Fn::GetAtt": [
+                  "Queue",
+                  "Arn"
+                ]
+              },
+              "BatchSize": 1,
+              "FunctionResponseTypes": [
+                "ReportBatchItemFailures"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "Socket": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "src/",
+        "Handler": "app.socket",
+        "Runtime": "python3.13",
+        "Timeout": 15,
+        "MemorySize": 512,
+        "Tracing": "Active",
+        "Policies": [
+          {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "sqs:SendMessage",
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "Queue",
+                    "Arn"
+                  ]
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "execute-api:ManageConnections",
+                "Resource": {
+                  "Fn::Sub": "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${SocketApi}/live/POST/@connections/*"
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:PutItem",
+                  "dynamodb:GetItem",
+                  "dynamodb:DeleteItem"
+                ],
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "Connections",
+                    "Arn"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "Environment": {
+          "Variables": {
+            "QUEUE": {
+              "Ref": "Queue"
+            },
+            "CONNECTIONS": {
+              "Ref": "Connections"
+            },
+            "SOCKET_ENDPOINT": {
+              "Fn::Sub": "https://${SocketApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/live"
+            }
+          }
+        }
+      }
+    },
+    "Integration": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "SocketApi"
+        },
+        "IntegrationType": "AWS_PROXY",
+        "IntegrationUri": {
+          "Fn::Sub": "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Socket.Arn}/invocations"
+        }
+      }
+    },
+    "Connect": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "SocketApi"
+        },
+        "RouteKey": "$connect",
+        "Target": {
+          "Fn::Sub": "integrations/${Integration}"
+        }
+      }
+    },
+    "Disconnect": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "SocketApi"
+        },
+        "RouteKey": "$disconnect",
+        "Target": {
+          "Fn::Sub": "integrations/${Integration}"
+        }
+      }
+    },
+    "Message": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "SocketApi"
+        },
+        "RouteKey": "sendMessage",
+        "Target": {
+          "Fn::Sub": "integrations/${Integration}"
+        }
+      }
+    },
+    "Default": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "SocketApi"
+        },
+        "RouteKey": "$default",
+        "Target": {
+          "Fn::Sub": "integrations/${Integration}"
+        }
+      }
+    },
+    "SocketStage": {
+      "Type": "AWS::ApiGatewayV2::Stage",
+      "Properties": {
+        "StageName": "live",
+        "ApiId": {
+          "Ref": "SocketApi"
+        },
+        "AutoDeploy": true
+      }
+    },
+    "SocketPermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Ref": "Socket"
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Sub": "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${SocketApi}/*"
+        }
+      }
+    },
+    "ApiHandler": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "src/",
+        "Handler": "app.api",
+        "Runtime": "python3.13",
+        "Timeout": 90,
+        "MemorySize": 512,
+        "Tracing": "Active",
+        "Policies": [
+          {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "bedrock:InvokeModel",
+                  "bedrock:InvokeModelWithResponseStream"
+                ],
+                "Resource": [
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:*::foundation-model/*"
+                  },
+                  {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*"
+                  }
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:GetItem",
+                  "dynamodb:DeleteItem",
+                  "dynamodb:UpdateItem"
+                ],
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "Circuits",
+                    "Arn"
+                  ]
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "dynamodb:PutItem",
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "Metrics",
+                    "Arn"
+                  ]
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "s3:PutObject",
+                "Resource": {
+                  "Fn::Sub": "${Bucket.Arn}/inputs/*"
+                }
+              },
+              {
+                "Effect": "Allow",
+                "Action": "sqs:SendMessage",
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "Queue",
+                    "Arn"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "Environment": {
+          "Variables": {
+            "FAST": {
+              "Ref": "FastModel"
+            },
+            "DEEP": {
+              "Ref": "DeepModel"
+            },
+            "CIRCUITS": {
+              "Ref": "Circuits"
+            },
+            "METRICS": {
+              "Ref": "Metrics"
+            },
+            "BUCKET": {
+              "Ref": "Bucket"
+            },
+            "QUEUE": {
+              "Ref": "Queue"
+            }
+          }
+        }
+      }
+    },
+    "RestApi": {
+      "Type": "AWS::Serverless::Api",
+      "Properties": {
+        "StageName": "live",
+        "EndpointConfiguration": "REGIONAL",
+        "TracingEnabled": true,
+        "DefinitionBody": {
+          "swagger": "2.0",
+          "info": {
+            "title": "Document analysis",
+            "version": "1"
+          },
+          "paths": {
+            "/analyze": {
+              "post": {
+                "consumes": [
+                  "application/json"
+                ],
+                "parameters": [
+                  {
+                    "in": "body",
+                    "name": "request",
+                    "required": true,
+                    "schema": {
+                      "$ref": "#/definitions/Document"
+                    }
+                  }
+                ],
+                "responses": {
+                  "200": {
+                    "description": "Analyzed"
+                  },
+                  "202": {
+                    "description": "Queued"
+                  }
+                },
+                "x-amazon-apigateway-request-validator": "document",
+                "x-amazon-apigateway-integration": {
+                  "type": "aws_proxy",
+                  "httpMethod": "POST",
+                  "uri": {
+                    "Fn::Sub": "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ApiHandler.Arn}/invocations"
+                  }
+                }
+              }
+            },
+            "/jobs": {
+              "post": {
+                "consumes": [
+                  "application/json"
+                ],
+                "parameters": [
+                  {
+                    "in": "body",
+                    "name": "request",
+                    "required": true,
+                    "schema": {
+                      "$ref": "#/definitions/Document"
+                    }
+                  }
+                ],
+                "responses": {
+                  "200": {
+                    "description": "Analyzed"
+                  },
+                  "202": {
+                    "description": "Queued"
+                  }
+                },
+                "x-amazon-apigateway-request-validator": "document",
+                "x-amazon-apigateway-integration": {
+                  "type": "aws_proxy",
+                  "httpMethod": "POST",
+                  "uri": {
+                    "Fn::Sub": "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ApiHandler.Arn}/invocations"
+                  }
+                }
+              }
+            }
+          },
+          "definitions": {
+            "Document": {
+              "type": "object",
+              "required": [
+                "document"
+              ],
+              "properties": {
+                "document": {
+                  "type": "string",
+                  "minLength": 10,
+                  "maxLength": 90000
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "legal",
+                    "technical",
+                    "feedback",
+                    "general"
+                  ]
+                },
+                "metadata": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "x-amazon-apigateway-request-validators": {
+            "document": {
+              "validateRequestBody": true,
+              "validateRequestParameters": false
+            }
+          }
+        }
+      }
+    },
+    "RestPermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Ref": "ApiHandler"
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Sub": "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*"
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "RestUrl": {
+      "Value": {
+        "Fn::Sub": "https://${RestApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/live"
+      }
+    },
+    "WebSocketUrl": {
+      "Value": {
+        "Fn::Sub": "wss://${SocketApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/live"
+      }
+    },
+    "ResultsBucket": {
+      "Value": {
+        "Ref": "Bucket"
+      }
+    },
+    "Notifications": {
+      "Value": {
+        "Ref": "Topic"
+      }
+    },
+    "DeadLetterQueue": {
+      "Value": {
+        "Ref": "DeadLetters"
+      }
+    }
+  }
+}
