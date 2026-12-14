@@ -1,0 +1,43 @@
+{
+  "StartAt": "Classify",
+  "TimeoutSeconds": 270,
+  "States": {
+    "Classify": {
+      "Type": "Task",
+      "Resource": "${ClassifierArn}",
+      "ResultPath": "$.route",
+      "Next": "ChooseModel"
+    },
+    "ChooseModel": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.route.tier",
+          "StringEquals": "deep",
+          "Next": "DeepAnalysis"
+        }
+      ],
+      "Default": "FastAnalysis"
+    },
+    "FastAnalysis": {
+      "Type": "Task",
+      "Resource": "${ProcessorArn}",
+      "Parameters": {
+        "job.$": "$.job",
+        "route.$": "$.route",
+        "tier": "fast"
+      },
+      "End": true
+    },
+    "DeepAnalysis": {
+      "Type": "Task",
+      "Resource": "${ProcessorArn}",
+      "Parameters": {
+        "job.$": "$.job",
+        "route.$": "$.route",
+        "tier": "deep"
+      },
+      "End": true
+    }
+  }
+}

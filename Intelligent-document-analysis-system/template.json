@@ -121,8 +121,8 @@
     "Classifier": {
       "Type": "AWS::Serverless::Function",
       "Properties": {
-        "CodeUri": "src/",
-        "Handler": "app.classifier",
+        "CodeUri": ".",
+        "Handler": "document_classifier.classifier",
         "Runtime": "python3.13",
         "Timeout": 90,
         "MemorySize": 512,
@@ -185,13 +185,16 @@
             }
           }
         }
+      },
+      "Metadata": {
+        "BuildMethod": "makefile"
       }
     },
     "Processor": {
       "Type": "AWS::Serverless::Function",
       "Properties": {
-        "CodeUri": "src/",
-        "Handler": "app.processor",
+        "CodeUri": ".",
+        "Handler": "document_processor.processor",
         "Runtime": "python3.13",
         "Timeout": 150,
         "MemorySize": 512,
@@ -274,6 +277,9 @@
             }
           }
         }
+      },
+      "Metadata": {
+        "BuildMethod": "makefile"
       }
     },
     "Workflow": {
@@ -282,64 +288,6 @@
         "Type": "EXPRESS",
         "Tracing": {
           "Enabled": true
-        },
-        "Definition": {
-          "StartAt": "Classify",
-          "TimeoutSeconds": 270,
-          "States": {
-            "Classify": {
-              "Type": "Task",
-              "Resource": {
-                "Fn::GetAtt": [
-                  "Classifier",
-                  "Arn"
-                ]
-              },
-              "ResultPath": "$.route",
-              "Next": "ChooseModel"
-            },
-            "ChooseModel": {
-              "Type": "Choice",
-              "Choices": [
-                {
-                  "Variable": "$.route.tier",
-                  "StringEquals": "deep",
-                  "Next": "DeepAnalysis"
-                }
-              ],
-              "Default": "FastAnalysis"
-            },
-            "FastAnalysis": {
-              "Type": "Task",
-              "Resource": {
-                "Fn::GetAtt": [
-                  "Processor",
-                  "Arn"
-                ]
-              },
-              "Parameters": {
-                "job.$": "$.job",
-                "route.$": "$.route",
-                "tier": "fast"
-              },
-              "End": true
-            },
-            "DeepAnalysis": {
-              "Type": "Task",
-              "Resource": {
-                "Fn::GetAtt": [
-                  "Processor",
-                  "Arn"
-                ]
-              },
-              "Parameters": {
-                "job.$": "$.job",
-                "route.$": "$.route",
-                "tier": "deep"
-              },
-              "End": true
-            }
-          }
         },
         "Policies": [
           {
@@ -374,14 +322,29 @@
               }
             ]
           }
-        ]
+        ],
+        "DefinitionUri": "workflow.asl.json",
+        "DefinitionSubstitutions": {
+          "ClassifierArn": {
+            "Fn::GetAtt": [
+              "Classifier",
+              "Arn"
+            ]
+          },
+          "ProcessorArn": {
+            "Fn::GetAtt": [
+              "Processor",
+              "Arn"
+            ]
+          }
+        }
       }
     },
     "Consumer": {
       "Type": "AWS::Serverless::Function",
       "Properties": {
-        "CodeUri": "src/",
-        "Handler": "app.consumer",
+        "CodeUri": ".",
+        "Handler": "queue_consumer.consumer",
         "Runtime": "python3.13",
         "Timeout": 360,
         "MemorySize": 512,
@@ -527,13 +490,16 @@
             }
           }
         }
+      },
+      "Metadata": {
+        "BuildMethod": "makefile"
       }
     },
     "Socket": {
       "Type": "AWS::Serverless::Function",
       "Properties": {
-        "CodeUri": "src/",
-        "Handler": "app.socket",
+        "CodeUri": ".",
+        "Handler": "websocket_handler.socket",
         "Runtime": "python3.13",
         "Timeout": 15,
         "MemorySize": 512,
@@ -588,6 +554,9 @@
             }
           }
         }
+      },
+      "Metadata": {
+        "BuildMethod": "makefile"
       }
     },
     "Integration": {
@@ -676,7 +645,7 @@
     "ApiHandler": {
       "Type": "AWS::Serverless::Function",
       "Properties": {
-        "CodeUri": "src/",
+        "CodeUri": ".",
         "Handler": "app.api",
         "Runtime": "python3.13",
         "Timeout": 90,
@@ -766,6 +735,9 @@
             }
           }
         }
+      },
+      "Metadata": {
+        "BuildMethod": "makefile"
       }
     },
     "RestApi": {

@@ -2,12 +2,24 @@
 
 Analyze contracts, technical documentation and customer feedback using Amazon Bedrock. Submit text through a REST API, queue a job for later retrieval, or watch the response arrive in a browser.
 
+## Project files
+
+| Assignment component | Implementation |
+| --- | --- |
+| Synchronous API | `app.py` (`api`) and the REST request schema in `template.json` |
+| Queued analysis | `app.py` (producer), `queue_consumer.py`, `document_processor.py` and the SQS, S3 and SNS resources in `template.json` |
+| Streaming | `websocket_handler.py` and the browser client in `web/` |
+| Resilience and tracing | `bedrock_client.py`, the circuit table and tracing settings in `template.json` |
+| Model routing and metrics | `domain.py`, `document_classifier.py`, `document_processor.py`, and the Step Functions definition in `workflow.asl.json` |
+
+SAM uses the Makefile to package the runtime Python modules for each Lambda function.
+
 ## Deploy
 
 Use AWS SAM CLI, Python 3.13 and an AWS CLI profile with permission to deploy the stack and create its IAM roles. The defaults use Amazon Nova Lite and Pro US inference profiles. Choose a supported source region with access to both profiles, or override `FastModel` and `DeepModel` with Converse and ConverseStream capable models available in your region.
 
 ```sh
-cd bodrock
+cd Intelligent-document-analysis-system
 sam build --template-file template.json
 sam deploy --guided --region us-east-1 --stack-name document-analysis --capabilities CAPABILITY_IAM
 ```
@@ -63,7 +75,7 @@ Bedrock calls use the SDK's standard exponential backoff with jitter. DynamoDB t
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v
+python -m unittest -v test_service
 cfn-lint -r us-east-1 -t template.json
 ```
 

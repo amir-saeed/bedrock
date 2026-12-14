@@ -1,15 +1,14 @@
 import json
 import os
-import sys
 import unittest
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 os.environ.update(AWS_DEFAULT_REGION="us-east-1", AWS_ACCESS_KEY_ID="test",
                   AWS_SECRET_ACCESS_KEY="test", FAST="lite", DEEP="pro", QUEUE="queue",
                   BUCKET="bucket", CIRCUITS="circuits", METRICS="metrics")
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import app
+import bedrock_client
+import queue_consumer
 from domain import classification, document
 
 
@@ -24,9 +23,10 @@ class AnalysisTests(unittest.TestCase):
             doc = document({"document": "a"*size})
             self.assertEqual(classification(doc, kind)["tier"], tier)
 
-    @patch("app.table")
-    @patch("app.runtime")
-    def test_sync_fallback(self, runtime, table):
+    @patch("bedrock_client.table")
+    @patch("bedrock_client.runtime")
+    @patch("document_processor.table")
+    def test_sync_fallback(self, metrics, runtime, table):
         table.return_value.get_item.return_value = {}
         runtime.converse.side_effect = [RuntimeError("unavailable"), {
             "output": {"message": {"content": [{"text": "Reviewed"}]}}}]
@@ -44,8 +44,8 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(store.call_args.args[0], f"inputs/{job}.json")
         enqueue.assert_called_once_with({"job": job})
 
-    @patch("app.boto3.client")
-    @patch("app.s3")
+    @patch("queue_consumer.boto3.client")
+    @patch("queue_consumer.s3")
     def test_async_workflow_and_redelivery(self, storage, client):
         from botocore.exceptions import ClientError
         missing = ClientError({"Error": {"Code": "404"},
@@ -55,22 +55,22 @@ class AnalysisTests(unittest.TestCase):
         workflow.start_sync_execution.return_value = {"status": "SUCCEEDED"}
         client.side_effect = {"stepfunctions": workflow, "sns": topic}.__getitem__
         with patch.dict(os.environ, WORKFLOW="workflow", TOPIC="topic"):
-            app.queued_job("abc")
-            app.queued_job("abc")
+            queue_consumer.queued_job("abc")
+            queue_consumer.queued_job("abc")
         workflow.start_sync_execution.assert_called_once_with(
             stateMachineArn="workflow", input=json.dumps({"job": "abc"}))
         self.assertEqual(topic.publish.call_count, 2)
         self.assertEqual(json.loads(topic.publish.call_args.kwargs["Message"]),
                          {"job_id": "abc", "result_uri": "s3://bucket/results/abc.json"})
 
-    @patch("app.queued_job", side_effect=[RuntimeError("busy"), None])
+    @patch("queue_consumer.queued_job", side_effect=[RuntimeError("busy"), None])
     def test_partial_batch_retry(self, process):
         records = [{"body": json.dumps({"job": n}), "messageId": n} for n in ["a", "b"]]
-        self.assertEqual(app.consumer({"Records": records}, None),
+        self.assertEqual(queue_consumer.consumer({"Records": records}, None),
                          {"batchItemFailures": [{"itemIdentifier": "a"}]})
 
-    @patch("app.table")
-    @patch("app.runtime")
+    @patch("bedrock_client.table")
+    @patch("bedrock_client.runtime")
     def test_stream_chunks(self, runtime, table):
         table.return_value.get_item.return_value = {}
         events = MagicMock()
@@ -78,18 +78,18 @@ class AnalysisTests(unittest.TestCase):
             {"contentBlockDelta": {"delta": {"text": chunk}}} for chunk in ["one", " two"]])
         runtime.converse_stream.return_value = {"stream": events}
         chunks = []
-        answer, model = app.generate("document", "summarize", "fast", chunks.append)
+        answer, model = bedrock_client.generate("document", "summarize", "fast", chunks.append)
         self.assertEqual((answer, model), ("one two", "lite"))
         self.assertEqual(chunks, [{"chunk": "one"}, {"chunk": " two"}])
         events.close.assert_called_once()
 
-    @patch("app.table")
-    @patch("app.runtime")
+    @patch("bedrock_client.table")
+    @patch("bedrock_client.runtime")
     def test_open_circuit_skips_primary(self, runtime, table):
         table.return_value.get_item.side_effect = [
-            {"Item": {"failures": 5, "lastFailure": int(app.time.time())}}, {}]
+            {"Item": {"failures": 5, "lastFailure": int(bedrock_client.time.time())}}, {}]
         runtime.converse.return_value = {"output": {"message": {"content": [{"text": "ok"}]}}}
-        self.assertEqual(app.generate("input", "instructions", "deep"), ("ok", "lite"))
+        self.assertEqual(bedrock_client.generate("input", "instructions", "deep"), ("ok", "lite"))
         self.assertEqual(runtime.converse.call_count, 1)
 
 
